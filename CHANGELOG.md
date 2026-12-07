@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/theovil1/invectormodkit/compare/v0.4.0...v0.4.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **charting:** drop duplicate notes so the game no longer ignores the notes after them ([#30](https://github.com/theovil1/invectormodkit/issues/30)) ([5c771b6](https://github.com/theovil1/invectormodkit/commit/5c771b6cf2bb42293a794897cc209e734eef8ea7))
+* **charting:** give every star set one last note so each set pays its boost ([#32](https://github.com/theovil1/invectormodkit/issues/32)) ([413bb8a](https://github.com/theovil1/invectormodkit/commit/413bb8af75b08b6a2a5868e02bf56f0c7635749a))
+
 ## [0.4.0](https://github.com/theovil1/invectormodkit/compare/v0.3.0...v0.4.0) (2026-11-13)
 
 
