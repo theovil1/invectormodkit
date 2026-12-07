@@ -105,6 +105,7 @@ namespace InvectorModKit.Charting
                 list.Sort((a, b) => a.Time.CompareTo(b.Time));
                 JoinChords(list);
                 RemoveCopies(list);
+                MarkLastInSets(list);
                 chart.Notes[d] = list;
             }
             return chart;
@@ -146,6 +147,24 @@ namespace InvectorModKit.Charting
                     notes.RemoveAt(i--);
                     break;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Marks the latest note of each star set as its last, and no other. The game gives the set's boost when its
+        /// last note is caught: a set without one never paid, a mark in the middle paid before the set was done.
+        /// Notes must be sorted by time.
+        /// </summary>
+        private static void MarkLastInSets(List<Note> notes)
+        {
+            var latest = new Dictionary<int, int>();
+            for (int i = 0; i < notes.Count; i++)
+                if (notes[i].StarSet > 0) latest[notes[i].StarSet] = i;
+            for (int i = 0; i < notes.Count; i++)
+            {
+                var note = notes[i];
+                note.LastInSet = note.StarSet > 0 && latest[note.StarSet] == i;
+                notes[i] = note;
             }
         }
 

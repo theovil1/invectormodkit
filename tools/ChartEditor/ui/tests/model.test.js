@@ -132,6 +132,56 @@ test("star sets: numbered, last note marked, cleared", () => {
   assert.ok(doc.notes.Hard.slice(0, 3).every((n) => n.set === 0 && !n.last));
 });
 
+const marks = (doc, d) => doc.notes[d].map((n) => (n.set ? n.set + (n.last ? "!" : "") : "-")).join(" ");
+
+test("star sets: choosing notes next to a set adds them to it", () => {
+  const doc = m.fromFile(file());
+  const notes = doc.notes.Hard;
+  m.makeStarSet(doc, "Hard", notes.slice(0, 2).map((n) => n.id));
+  assert.equal(m.makeStarSet(doc, "Hard", notes.slice(1, 4).map((n) => n.id)), 1);
+  assert.equal(marks(doc, "Hard"), "1 1 1 1! -");
+});
+
+test("star sets: choosing some notes of one set makes them a set of their own", () => {
+  const doc = m.fromFile(file());
+  const ids = doc.notes.Hard.slice(0, 4).map((n) => n.id);
+  m.makeStarSet(doc, "Hard", ids);
+  assert.equal(m.makeStarSet(doc, "Hard", ids.slice(2)), 2);
+  assert.equal(marks(doc, "Hard"), "1 1! 2 2! -");
+});
+
+test("star sets: each set keeps exactly one last note, its latest", () => {
+  const doc = m.fromFile(file());
+  const ids = doc.notes.Hard.slice(0, 4).map((n) => n.id);
+  m.makeStarSet(doc, "Hard", ids);
+  const editor = new m.Editor(doc);
+  editor.apply((d) => m.removeNotes(d, "Hard", [ids[3]]));
+  assert.equal(marks(editor.doc, "Hard"), "1 1 1! -");
+  editor.apply((d) => m.clearStarSet(d, "Hard", [ids[2]]));
+  assert.equal(marks(editor.doc, "Hard"), "1 1! - -");
+  editor.apply((d) => m.moveNotes(d, "Hard", [ids[1]], -10));
+  assert.equal(marks(editor.doc, "Hard"), "1 1! - -");
+  assert.ok(editor.doc.notes.Hard[1].last && editor.doc.notes.Hard[1].id === ids[0]);
+});
+
+test("star sets: a file with a set missing its last note opens repaired", () => {
+  const json = file();
+  json.notes.Hard = [{ t: 1, set: 5 }, { t: 1.5, set: 5 }, { t: 2, set: 5, last: true }, { t: 2.5, set: 5 }, { t: 3, last: true }];
+  assert.equal(marks(m.fromFile(json), "Hard"), "5 5 5 5! -");
+});
+
+test("star sets: pasted sets get new numbers and their own last note", () => {
+  const doc = m.fromFile(file());
+  const ids = doc.notes.Hard.slice(0, 4).map((n) => n.id);
+  m.makeStarSet(doc, "Hard", ids);
+  const editor = new m.Editor(doc);
+  const clipboard = m.copyNotes(editor.doc, "Hard", ids.slice(0, 2));
+  const pasted = editor.apply((d) => m.paste(d, "Hard", clipboard, 30));
+  const copies = editor.doc.notes.Hard.filter((n) => pasted.includes(n.id));
+  assert.deepEqual(copies.map((n) => [n.set, n.last]), [[2, false], [2, true]]);
+  assert.equal(marks(editor.doc, "Hard"), "1 1 1 1! 2 2! -");
+});
+
 test("copy a range to another difficulty, replace a range, copy/paste", () => {
   const doc = m.fromFile(file());
   m.copyRange(doc, "Hard", "Casual", 0, 20);
