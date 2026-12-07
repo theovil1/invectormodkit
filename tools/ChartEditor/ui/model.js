@@ -149,14 +149,31 @@ export function followTurns(doc, d, ids) {
   }
 }
 
-/** Sorted notes, sorted zones starting at 0, times inside the song. */
+/** Sorted notes, sorted zones starting at 0, times inside the song, one last note per star set. */
 export function normalize(doc) {
   doc.sections.sort((a, b) => a.t - b.t);
   if (!doc.sections.length || doc.sections[0].t > 0) doc.sections.unshift({ t: 0, mode: doc.sections[0]?.mode || "List" });
   doc.sections[0].t = 0;
-  for (const d of DIFFICULTIES)
+  for (const d of DIFFICULTIES) {
     doc.notes[d] = doc.notes[d].filter((n) => n.t >= 0 && n.t <= doc.end).sort((a, b) => a.t - b.t || a.id - b.id);
+    markLastInSets(doc.notes[d]);
+  }
   return doc;
+}
+
+/** The latest note of each star set is its last, no other: the game gives the boost when the last note is caught. */
+function markLastInSets(notes) {
+  const latest = new Map();
+  for (const n of notes) if (n.set > 0) latest.set(n.set, n);
+  for (const n of notes) n.last = n.set > 0 && latest.get(n.set) === n;
+}
+
+/** New set numbers for the sets of `notes`, after those of `d` (a copy is its own set, not part of the original). */
+function freshSets(doc, d, notes) {
+  let next = Math.max(0, ...doc.notes[d].map((n) => n.set)) + 1;
+  const ids = new Map();
+  for (const n of notes) if (n.set > 0 && !ids.has(n.set)) ids.set(n.set, next++);
+  return notes.map((n) => ({ ...n, set: ids.get(n.set) || 0 }));
 }
 
 // ----- edits (each mutates the document; Editor.apply keeps the history)
@@ -205,18 +222,24 @@ export function setLane(doc, d, ids, lane) {
   for (const n of byIds(doc, d, ids)) if (!n.strum) n.lane = Math.max(0, Math.min(2, lane));
 }
 
-/** The chosen notes become one power-up star set (its last note marked). */
+/**
+ * The chosen notes become one power-up star set. Notes chosen with some of a single set join that set; notes all
+ * taken from sets become a set of their own.
+ */
 export function makeStarSet(doc, d, ids) {
-  const notes = byIds(doc, d, ids).sort((a, b) => a.t - b.t);
+  const notes = byIds(doc, d, ids);
   if (!notes.length) return 0;
-  const id = Math.max(0, ...doc.notes[d].map((n) => n.set)) + 1;
-  for (const n of notes) { n.set = id; n.last = false; }
-  notes[notes.length - 1].last = true;
+  const sets = new Set(notes.filter((n) => n.set > 0).map((n) => n.set));
+  const joins = sets.size === 1 && notes.some((n) => !n.set);
+  const id = joins ? [...sets][0] : Math.max(0, ...doc.notes[d].map((n) => n.set)) + 1;
+  for (const n of notes) n.set = id;
+  markLastInSets(doc.notes[d].sort((a, b) => a.t - b.t || a.id - b.id));
   return id;
 }
 
 export function clearStarSet(doc, d, ids) {
-  for (const n of byIds(doc, d, ids)) { n.set = 0; n.last = false; }
+  for (const n of byIds(doc, d, ids)) n.set = 0;
+  markLastInSets(doc.notes[d]);
 }
 
 /** Notes with from <= t < to. */
@@ -226,7 +249,7 @@ export const notesIn = (doc, d, from, to) => doc.notes[d].filter((n) => n.t >= f
 export function replaceRange(doc, d, notes, from, to) {
   doc.notes[d] = doc.notes[d].filter((n) => n.t < from - 1e-6 || n.t >= to - 1e-6);
   const ids = [];
-  for (const n of notes) {
+  for (const n of freshSets(doc, d, notes)) {
     if (n.t < from - 1e-6 || n.t >= to - 1e-6) continue;
     const note = makeNote(n);
     doc.notes[d].push(note);
@@ -248,7 +271,7 @@ export function copyNotes(doc, d, ids) {
 }
 
 export function paste(doc, d, clipboard, at) {
-  return clipboard.map((n) => addNote(doc, d, { ...n, t: at + n.t }));
+  return freshSets(doc, d, clipboard).map((n) => addNote(doc, d, { ...n, t: at + n.t }));
 }
 
 // zones
